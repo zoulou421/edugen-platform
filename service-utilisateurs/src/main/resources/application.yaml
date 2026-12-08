@@ -1,0 +1,50 @@
+# ==============================================================================
+# CONFIGURATION DU MICROSERVICE UTILISATEURS (service-utilisateurs - Port 8081)
+# Gère le référentiel des utilisateurs, profils et rôles de la plateforme EduGen
+# ==============================================================================
+server:
+  # Port d'écoute local du microservice (routé dynamiquement par passerelle-api)
+  port: 8081
+
+spring:
+  application:
+    # Identifiant unique utilisé pour l'enregistrement dans Eureka et le routage Gateway
+    name: service-utilisateurs
+
+  config:
+    # Récupère la configuration partagée (PostgreSQL, JPA, Kafka) depuis service-config (8888)
+    # Le préfixe "optional:" évite le blocage au démarrage si le serveur Config redémarre
+    import: "optional:configserver:http://localhost:8888"
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # URL du serveur d'autorisation Keycloak (realm edugen) pour valider la signature des JWT
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/edugen}
+
+# ==============================================================================
+# DÉCOUVERTE DE SERVICES (NETFLIX EUREKA)
+# ==============================================================================
+eureka:
+  client:
+    service-url:
+      # Adresse de l'annuaire Eureka pour déclarer ce service et découvrir les autres
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    # Préfère l'adresse IP locale plutôt que le nom d'hôte Windows lors de l'enregistrement
+    prefer-ip-address: true
+
+# ==============================================================================
+# SUPERVISION & SONDES DE SANTÉ (SPRING BOOT ACTUATOR)
+# ==============================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        # Expose les endpoints de vérification de disponibilité et d'informations du service
+        include: health,info
+  endpoint:
+    health:
+      # Affiche le détail des composants (statut de la connexion PostgreSQL, espace disque, etc.)
+      show-details: when-authorized

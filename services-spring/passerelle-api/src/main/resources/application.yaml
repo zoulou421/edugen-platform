@@ -1,0 +1,56 @@
+# ==============================================================================
+# CONFIGURATION DE LA PASSERELLE API (passerelle-api - Port 8080)
+# Point d'entrée unique : routage dynamique Eureka + validation JWT Keycloak
+# ==============================================================================
+server:
+  port: 8080
+
+spring:
+  application:
+    name: passerelle-api
+  config:
+    import: "optional:configserver:http://localhost:8888"
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # URL du realm Keycloak configuré dans Docker (vérifie le port 8180 ou 8081)
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/edugen}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: true
+              lower-case-service-id: true
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowedOrigins: "http://localhost:4200"
+                allowedMethods:
+                  - GET
+                  - POST
+                  - PUT
+                  - DELETE
+                  - OPTIONS
+                allowedHeaders: "*"
+                allowCredentials: true
+          routes:
+            - id: service-rag-route
+              uri: http://localhost:8000
+              predicates:
+                - Path=/api/rag/**
+              filters:
+                - StripPrefix=2
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway

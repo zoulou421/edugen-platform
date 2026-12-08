@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CompilerConfiguration">
+    <annotationProcessing>
+      <profile default="true" name="Default" enabled="true" />
+      <profile name="Maven default annotation processors profile" enabled="true">
+        <sourceOutputDir name="target/generated-sources/annotations" />
+        <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
+        <outputRelativeToContentRoot value="true" />
+        <module name="service-registration" />
+        <module name="passerelle-api" />
+        <module name="service-config" />
+        <module name="service-utilisateurs" />
+      </profile>
+    </annotationProcessing>
+    <bytecodeTargetLevel target="21" />
+  </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="passerelle-api" options="-parameters" />
+      <module name="service-config" options="-parameters" />
+      <module name="service-registration" options="-parameters" />
+      <module name="service-utilisateurs" options="-parameters" />
+    </option>
+  </component>
+</project>
