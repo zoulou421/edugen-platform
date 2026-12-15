@@ -1,9 +1,9 @@
 # ==============================================================================
 # CONFIGURATION DU MICROSERVICE UTILISATEURS (service-utilisateurs - Port 8081)
-# Gère le référentiel des utilisateurs, profils et rôles de la plateforme EduGen
+# Gère le référentiel des utilisateurs, profils, rôles et événements d'audit Kafka
 # ==============================================================================
 server:
-  # Port d'écoute local du microservice (routé dynamiquement par passerelle-api)
+  # Port d'écoute local du microservice (routé dynamiquement par passerelle-api sur 8080)
   port: 8081
 
 spring:
@@ -12,9 +12,18 @@ spring:
     name: service-utilisateurs
 
   config:
-    # Récupère la configuration partagée (PostgreSQL, JPA, Kafka) depuis service-config (8888)
-    # Le préfixe "optional:" évite le blocage au démarrage si le serveur Config redémarre
+    # Récupère la configuration partagée (PostgreSQL, JPA) depuis service-config (8888).
+    # Le préfixe "optional:" évite le blocage au démarrage si le serveur Config redémarre.
     import: "optional:configserver:http://localhost:8888"
+
+  kafka:
+    # Adresse du broker Apache Kafka exposé par Docker sur le port 9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Sérialisation de la clé du message Kafka en chaîne de caractères (String)
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Sérialisation automatique de notre record EvenementAuditDTO en format JSON
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
 
   security:
     oauth2:

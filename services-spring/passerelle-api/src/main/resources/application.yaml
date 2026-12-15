@@ -14,7 +14,7 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          # URL du realm Keycloak configuré dans Docker (vérifie le port 8180 ou 8081)
+          # URL du realm Keycloak configuré dans Docker
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/edugen}
   cloud:
     gateway:
@@ -37,6 +37,10 @@ spring:
                 allowedHeaders: "*"
                 allowCredentials: true
           routes:
+            - id: service-utilisateurs-route
+              uri: lb://service-utilisateurs
+              predicates:
+                - Path=/api/v1/utilisateurs/**
             - id: service-rag-route
               uri: http://localhost:8000
               predicates:
