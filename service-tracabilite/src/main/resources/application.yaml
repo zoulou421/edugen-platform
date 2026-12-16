@@ -1,0 +1,69 @@
+# ==============================================================================
+# CONFIGURATION DU MICROSERVICE TRAÇABILITÉ & AUDIT (service-tracabilite - Port 8082)
+# Consomme les événements d'audit depuis Apache Kafka et expose l'historique REST
+# ==============================================================================
+server:
+  # Port d'écoute local du microservice (routé dynamiquement par passerelle-api sur 8080)
+  port: 8082
+
+spring:
+  application:
+    # Identifiant unique utilisé pour l'enregistrement dans Eureka et le routage Gateway
+    name: service-tracabilite
+
+  config:
+    # Récupère la configuration partagée (PostgreSQL, JPA, Eureka) depuis service-config (8888).
+    # Le préfixe "optional:" évite le blocage au démarrage si le serveur Config redémarre.
+    import: "optional:configserver:http://localhost:8888"
+
+  kafka:
+    # Adresse du broker Apache Kafka exposé par Docker sur le port 9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # Identifiant du groupe de consommateurs permettant à Kafka de mémoriser l'offset de lecture
+      group-id: tracabilite-audit-group
+      # Lit tous les événements depuis le début du topic si aucun offset n'existe encore
+      auto-offset-reset: earliest
+      # Désérialisation de la clé du message Kafka en chaîne de caractères (String)
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      # Désérialisation automatique de la charge utile JSON vers EvenementAuditDTO
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        # Autorise la désérialisation des DTOs provenant des autres microservices EduGen
+        spring.json.trusted.packages: "*"
+        # Ignore l'en-tête __TypeId__ du producteur (service-utilisateurs) pour mapper vers le DTO local
+        spring.json.use.type.headers: false
+        spring.json.value.default.type: sn.isi.edugen.service_tracabilite.dtos.EvenementAuditDTO
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # URL du serveur d'autorisation Keycloak (realm edugen) pour valider la signature des JWT
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/edugen}
+
+# ==============================================================================
+# DÉCOUVERTE DE SERVICES (NETFLIX EUREKA)
+# ==============================================================================
+eureka:
+  client:
+    service-url:
+      # Adresse de l'annuaire Eureka pour déclarer ce service et découvrir les autres
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    # Préfère l'adresse IP locale plutôt que le nom d'hôte Windows lors de l'enregistrement
+    prefer-ip-address: true
+
+# ==============================================================================
+# SUPERVISION & SONDES DE SANTÉ (SPRING BOOT ACTUATOR)
+# ==============================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        # Expose les endpoints de vérification de disponibilité et d'informations du service
+        include: health,info
+  endpoint:
+    health:
+      # Affiche le détail des composants (statut de la connexion PostgreSQL, broker Kafka, etc.)
+      show-details: when-authorized
