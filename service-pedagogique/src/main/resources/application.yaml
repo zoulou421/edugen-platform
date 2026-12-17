@@ -1,0 +1,140 @@
+# ==============================================================================
+# CONFIGURATION DU MICROSERVICE PEDAGOGIQUE (service-pedagogique - Port 8083)
+# ==============================================================================
+# Ce fichier centralise tous les paramètres d'exécution du microservice :
+#   - F3  : Gestion et dépôt des ressources pédagogiques
+#   - F10 : Validation pédagogique par l'enseignant
+#   - F11 : Consultation des contenus pédagogiques publiés
+#   - F12 : Enregistrement et consultation des résultats de quiz
+#   - F17 : Publication des contenus validés par l'administrateur
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. CONFIGURATION DU SERVEUR WEB EMBARQUÉ (TOMCAT)
+# ------------------------------------------------------------------------------
+server:
+  # Port d'écoute HTTP du microservice service-pedagogique (distinct de 8080, 8081, 8082)
+  port: 8083
+
+# ------------------------------------------------------------------------------
+# 2. CONFIGURATION GÉNÉRALE SPRING BOOT
+# ------------------------------------------------------------------------------
+spring:
+  application:
+    # Nom logique du service utilisé par Eureka et Spring Cloud Gateway (lb://service-pedagogique)
+    name: service-pedagogique
+
+  config:
+    # Importe la configuration centralisée depuis le Config Server si celui-ci est joignable.
+    # Le préfixe "optional:" empêche le plantage de l'application si le serveur (port 8888) est arrêté.
+    import: "optional:configserver:http://localhost:8888"
+
+  # ----------------------------------------------------------------------------
+  # 3. BASE DE DONNÉES RELATIONNELLE (POSTGRESQL)
+  # ----------------------------------------------------------------------------
+  datasource:
+    # URL JDBC vers la base de données PostgreSQL "edugen" (surchargeable via la variable DB_URL)
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/edugen}
+    # Nom d'utilisateur PostgreSQL (surchargeable via la variable d'environnement DB_USER)
+    username: ${DB_USER:postgres}
+    # Mot de passe PostgreSQL (surchargeable via la variable d'environnement DB_PASSWORD)
+    password: ${DB_PASSWORD:postgres}
+    # Pilote JDBC officiel pour communiquer avec PostgreSQL
+    driver-class-name: org.postgresql.Driver
+
+  # ----------------------------------------------------------------------------
+  # 4. COUCHE DE PERSISTANCE JPA / HIBERNATE
+  # ----------------------------------------------------------------------------
+  jpa:
+    hibernate:
+      # "update" crée ou met à jour automatiquement les tables sans supprimer les données existantes
+      ddl-auto: update
+    # Affiche les requêtes SQL générées par Hibernate dans la console (pratique pour le débogage)
+    show-sql: true
+    properties:
+      hibernate:
+        # Dialecte SQL spécifique à PostgreSQL pour optimiser les requêtes et types de colonnes
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        # Formate les requêtes SQL affichées dans la console sur plusieurs lignes lisibles
+        format_sql: true
+
+  # ----------------------------------------------------------------------------
+  # 5. MESSAGERIE ASYNCHRONE (APACHE KAFKA)
+  # ----------------------------------------------------------------------------
+  kafka:
+    # Adresse du broker Apache Kafka (surchargeable via KAFKA_BOOTSTRAP_SERVERS)
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # Sérialiseur pour la clé de chaque message Kafka (chaîne de caractères)
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      # Sérialiseur pour la valeur du message Kafka (objet Java converti automatiquement en JSON)
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        # Désactive l'ajout des en-têtes de type Java afin d'assurer l'interopérabilité
+        # avec des consommateurs écrits dans d'autres langages (ex: service-rag en Python)
+        spring.json.add.type.headers: false
+
+  # ----------------------------------------------------------------------------
+  # 6. SÉCURITÉ OAUTH2 / KEYCLOAK (JWT)
+  # ----------------------------------------------------------------------------
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # URL du realm Keycloak qui émet et signe les jetons JWT (RS256).
+          # Spring Security utilise cette URL pour récupérer automatiquement les clés publiques JWKS.
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/edugen}
+
+  # ----------------------------------------------------------------------------
+  # 7. GESTION DU TÉLÉVERSEMENT DE FICHIERS (F3 - RESSOURCES PÉDAGOGIQUES)
+  # ----------------------------------------------------------------------------
+  servlet:
+    multipart:
+      # Taille maximale autorisée pour un fichier pédagogique individuel (PDF, DOCX, etc.)
+      max-file-size: 50MB
+      # Taille maximale totale autorisée pour une requête HTTP multipart
+      max-request-size: 50MB
+
+# ------------------------------------------------------------------------------
+# 8. PROPRIÉTÉS MÉTIER PERSONNALISÉES (EDUGEN)
+# ------------------------------------------------------------------------------
+edugen:
+  storage:
+    # Dossier local où seront stockés physiquement les fichiers déposés (surchargeable via UPLOAD_DIR)
+    upload-dir: ${UPLOAD_DIR:./uploads/ressources}
+  kafka:
+    topics:
+      # Topic Kafka déclenchant l'indexation vectorielle automatique dans service-rag (F4)
+      ressource-chargee: ressource.chargee
+      # Topic Kafka d'audit consommé par service-tracabilite pour historiser chaque action
+      evenements-audit: evenements.audit
+
+# ------------------------------------------------------------------------------
+# 9. DÉCOUVERTE DE SERVICES (NETFLIX EUREKA)
+# ------------------------------------------------------------------------------
+eureka:
+  client:
+    service-url:
+      # URL du serveur Eureka où ce microservice s'enregistre au démarrage
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    # Privilégie l'adresse IP plutôt que le nom d'hôte lors de l'enregistrement auprès d'Eureka
+    prefer-ip-address: true
+
+# ------------------------------------------------------------------------------
+# 10. SUPERVISION (SPRING BOOT ACTUATOR)
+# ------------------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        # Expose uniquement les endpoints de santé (/actuator/health) et d'information (/actuator/info)
+        include: health,info
+
+# ------------------------------------------------------------------------------
+# 11. DOCUMENTATION INTERACTIVE DE L'API (SWAGGER / OPENAPI)
+# ------------------------------------------------------------------------------
+springdoc:
+  swagger-ui:
+    # Chemin d'accès à l'interface Swagger UI : http://localhost:8083/swagger-ui/index.html
+    path: /swagger-ui/index.html

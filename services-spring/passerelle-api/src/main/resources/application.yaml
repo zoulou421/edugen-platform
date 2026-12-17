@@ -41,6 +41,10 @@ spring:
               uri: lb://service-utilisateurs
               predicates:
                 - Path=/api/v1/utilisateurs/**
+            - id: service-tracabilite-route
+              uri: lb://service-tracabilite
+              predicates:
+                - Path=/api/v1/historique/**
             - id: service-rag-route
               uri: http://localhost:8000
               predicates:
