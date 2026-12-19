@@ -1,0 +1,33 @@
+# Framework web asynchrone pour exposer l'API REST de service-rag
+fastapi==0.115.6
+
+# Serveur ASGI qui exécute l'application FastAPI ([standard] inclut le rechargement à chaud)
+uvicorn[standard]==0.34.0
+
+# Permet de lire et valider les variables d'environnement depuis le fichier .env
+pydantic-settings==2.7.0
+
+# Charge les variables du fichier .env dans l'environnement du système
+python-dotenv==1.0.1
+
+# SDK officiel Google GenAI pour appeler l'API Gemini (embeddings et génération)
+google-genai==1.10.0
+
+# Pilote (driver) Python pour se connecter à PostgreSQL
+psycopg2-binary==2.9.10
+
+# Ajoute le support du type SQL "vector" de pgvector dans psycopg2
+pgvector==0.3.6
+
+# Client Python pour communiquer avec le serveur de cache Redis
+redis==5.2.1
+
+# Client Kafka maintenu pour Python 3.12 (consommation du topic ressource.chargee)
+kafka-python-ng==2.2.3
+
+# Bibliothèque pour lire et extraire le texte brut des fichiers PDF
+pypdf==5.1.0
+
+# Client HTTP moderne pour d'éventuels appels vers les autres microservices EduGen
+httpx==0.28.1
+pydantic
