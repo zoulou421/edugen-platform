@@ -1,3 +1,46 @@
+server:
+  port: 8085
+
 spring:
   application:
     name: service-generation
+  cloud:
+    config:
+      enabled: false
+  config:
+    import: "optional:configserver:http://localhost:8888"
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/edugen_db
+    username: edugen
+    password: edugen2026!
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # URL du serveur d'autorisation Keycloak (realm edugen) pour valider la signature des JWT
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/edugen}
+
+eureka:
+  client:
+    enabled: false
+
+edugen:
+  rag:
+    base-url: http://127.0.0.1:8084
+  ollama:
+    base-url: http://127.0.0.1:11434
+    model: llama3.2
