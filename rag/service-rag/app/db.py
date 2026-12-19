@@ -1,137 +1,179 @@
+"""
+app/db.py
+---------
+Gestion de la connexion PostgreSQL + pgvector et des opérations CRUD sur
+la table officielle 'fragment_document' :
+  (id, ressource_id, contenu, embedding, position)
+"""
+
+from typing import List, Optional
 import psycopg2
-from psycopg2.extras import RealDictCursor
 from pgvector.psycopg2 import register_vector
 from app.config import settings
 
 
 def get_connection():
-    """Ouvre une connexion PostgreSQL et active le support du type Python <-> vector."""
+    """Ouvre une connexion PostgreSQL et active le support du type pgvector."""
     conn = psycopg2.connect(settings.database_url)
-    # Indispensable pour envoyer des listes Python [0.1, 0.2, ...] dans une colonne SQL vector
     register_vector(conn)
     return conn
 
 
 def init_db() -> None:
     """
-    Initialise la base de données au démarrage du service :
-    - Active l'extension pgvector si elle n'existe pas encore
-    - Crée la table 'fragment_document' pour stocker les chunks et leurs embeddings
-    - Crée un index sur 'ressource_id' pour accélérer la suppression/recherche par cours
+    Vérifie l'extension pgvector et s'assure que la table fragment_document existe.
+    Ne modifie pas la table si elle a déjà été créée par init.sql.
     """
-    conn = psycopg2.connect(settings.database_url)
-    try:
+    with get_connection() as conn:
         with conn.cursor() as cur:
-            # Active l'extension vectorielle dans PostgreSQL
             cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
-            # Crée la table principale du RAG avec une colonne vector(768)
             cur.execute(
                 f"""
                 CREATE TABLE IF NOT EXISTS fragment_document (
                     id SERIAL PRIMARY KEY,
-                    ressource_id VARCHAR(128) NOT NULL,
-                    titre VARCHAR(255),
-                    chunk_index INT NOT NULL,
+                    ressource_id INTEGER NOT NULL,
                     contenu TEXT NOT NULL,
-                    embedding vector({settings.embedding_dimension}) NOT NULL,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    embedding vector({settings.embedding_dimension}),
+                    position INTEGER NOT NULL
                 );
                 """
             )
-            # Index B-tree classique pour filtrer rapidement par ressource_id
+        conn.commit()
+
+def get_rag_config() -> dict:
+    """
+    Lit la dernière configuration active du moteur IA depuis la table
+    officielle 'configuration_moteur_ia' (F15, Tableau 27.1 du mémoire).
+    """
+    with get_connection() as conn:
+        with conn.cursor() as cur:
             cur.execute(
                 """
-                CREATE INDEX IF NOT EXISTS idx_fragment_ressource_id
-                ON fragment_document (ressource_id);
+                SELECT
+                    modele_llm,
+                    modele_embedding,
+                    taille_fragment,
+                    chevauchement,
+                    nb_resultats,
+                    seuil_similarite,
+                    nb_tentatives
+                FROM configuration_moteur_ia
+                ORDER BY id DESC
+                LIMIT 1;
                 """
             )
-        conn.commit()
-    finally:
-        # Ferme toujours la connexion, même en cas d'erreur
-        conn.close()
+            row = cur.fetchone()
 
+    if row:
+        return {
+            "modele_llm": row[0],
+            "modele_embedding": row[1],
+            "taille_fragment": int(row[2]),
+            "chevauchement": int(row[3]),
+            "nb_resultats": int(row[4]),
+            "seuil_similarite": float(row[5]),
+            "nb_tentatives": int(row[6]),
+        }
+
+    # Valeurs de secours si la table configuration_moteur_ia est vide
+    return {
+        "modele_llm": "llama3.2",
+        "modele_embedding": "sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+        "taille_fragment": settings.chunk_size,
+        "chevauchement": settings.chunk_overlap,
+        "nb_resultats": settings.top_k,
+        "seuil_similarite": settings.similarity_threshold,
+        "nb_tentatives": 2,
+    }
 
 def store_chunks(
-    ressource_id: str,
+    ressource_id: int,
     titre: str,
-    chunks: list[str],
-    embeddings: list[list[float]],
+    chunks: List[str],
+    vectors: List[List[float]],
 ) -> int:
     """
-    Remplace les anciens fragments d'une ressource par les nouveaux chunks vectorisés.
-    Retourne le nombre total de fragments enregistrés.
+    Supprime les anciens fragments d'une ressource puis insère les nouveaux
+    dans fragment_document (ressource_id, contenu, embedding, position).
+    Note : le paramètre 'titre' est conservé pour compatibilité avec main.py.
     """
-    if not chunks:
-        return 0
-
-    conn = get_connection()
-    try:
+    with get_connection() as conn:
         with conn.cursor() as cur:
-            # Supprime les anciens fragments pour éviter les doublons lors d'une ré-indexation
             cur.execute(
                 "DELETE FROM fragment_document WHERE ressource_id = %s;",
                 (ressource_id,),
             )
-            # Insère chaque fragment accompagné de son vecteur d'embedding
-            for idx, (content, vector) in enumerate(zip(chunks, embeddings)):
+            for position, (chunk, vector) in enumerate(zip(chunks, vectors)):
                 cur.execute(
                     """
-                    INSERT INTO fragment_document (ressource_id, titre, chunk_index, contenu, embedding)
-                    VALUES (%s, %s, %s, %s, %s);
+                    INSERT INTO fragment_document (ressource_id, contenu, embedding, position)
+                    VALUES (%s, %s, %s, %s);
                     """,
-                    (ressource_id, titre, idx, content, vector),
+                    (ressource_id, chunk, vector, position),
                 )
         conn.commit()
-        return len(chunks)
-    finally:
-        conn.close()
+    return len(chunks)
 
 
 def search_similar(
-    query_embedding: list[float],
-    top_k: int | None = None,
-    threshold: float | None = None,
-    ressource_id: str | None = None,
-) -> list[dict]:
+    query_vector: List[float],
+    top_k: int = 5,
+    threshold: float = 0.60,
+    ressource_id: Optional[int] = None,
+) -> List[dict]:
     """
-    Recherche les 'top_k' fragments les plus proches sémantiquement de la question.
-    Dans pgvector, l'opérateur '<=>' calcule la distance cosinus (0 = identique).
-    Donc : similarité cosinus = 1 - (distance cosinus).
+    Recherche les fragments les plus proches sémantiquement via la similarité cosinus
+    (opérateur <=> de pgvector : similarité = 1 - distance cosinus).
     """
-    limit = top_k or settings.top_k
-    min_score = threshold if threshold is not None else settings.similarity_threshold
-
-    conn = get_connection()
-    try:
-        # RealDictCursor permet de récupérer chaque ligne sous forme de dictionnaire Python
-        with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            if ressource_id:
-                # Recherche restreinte à une seule ressource pédagogique précise
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            if ressource_id is not None:
                 cur.execute(
                     """
-                    SELECT id, ressource_id, titre, chunk_index, contenu,
-                           1 - (embedding <=> %s::vector) AS similarity
-                    FROM fragment_document
-                    WHERE ressource_id = %s
-                    ORDER BY embedding <=> %s::vector
+                    SELECT
+                        f.id,
+                        f.ressource_id,
+                        COALESCE(r.titre, 'Sans titre') AS titre,
+                        f.position,
+                        f.contenu,
+                        1 - (f.embedding <=> %s::vector) AS similarity
+                    FROM fragment_document f
+                    LEFT JOIN ressource_pedagogique r ON r.id = f.ressource_id
+                    WHERE f.ressource_id = %s
+                      AND 1 - (f.embedding <=> %s::vector) >= %s
+                    ORDER BY f.embedding <=> %s::vector
                     LIMIT %s;
                     """,
-                    (query_embedding, ressource_id, query_embedding, limit),
+                    (query_vector, ressource_id, query_vector, threshold, query_vector, top_k),
                 )
             else:
-                # Recherche globale sur toutes les ressources indexées
                 cur.execute(
                     """
-                    SELECT id, ressource_id, titre, chunk_index, contenu,
-                           1 - (embedding <=> %s::vector) AS similarity
-                    FROM fragment_document
-                    ORDER BY embedding <=> %s::vector
+                    SELECT
+                        f.id,
+                        f.ressource_id,
+                        COALESCE(r.titre, 'Sans titre') AS titre,
+                        f.position,
+                        f.contenu,
+                        1 - (f.embedding <=> %s::vector) AS similarity
+                    FROM fragment_document f
+                    LEFT JOIN ressource_pedagogique r ON r.id = f.ressource_id
+                    WHERE 1 - (f.embedding <=> %s::vector) >= %s
+                    ORDER BY f.embedding <=> %s::vector
                     LIMIT %s;
                     """,
-                    (query_embedding, query_embedding, limit),
+                    (query_vector, query_vector, threshold, query_vector, top_k),
                 )
             rows = cur.fetchall()
-            # Ne conserve que les fragments dont le score dépasse le seuil (ex: 0.60)
-            return [dict(r) for r in rows if r["similarity"] >= min_score]
-    finally:
-        conn.close()
+
+    return [
+        {
+            "id": row[0],
+            "ressource_id": row[1],
+            "titre": row[2],
+            "position": row[3],
+            "contenu": row[4],
+            "similarity": round(float(row[5]), 4),
+        }
+        for row in rows
+    ]

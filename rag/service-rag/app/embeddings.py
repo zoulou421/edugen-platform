@@ -1,45 +1,43 @@
-from google import genai
-from google.genai import types
-from app.config import settings
+"""
+app/embeddings.py
+-----------------
+Génération des embeddings vectoriels (768 dimensions) 100% en local et gratuitement
+avec sentence-transformers (modèle multilingue français/anglais).
+Compatible directement avec la colonne pgvector vector(768).
+"""
 
-# Variable globale pour réutiliser la même connexion client (pattern Singleton)
-_client = None
+from functools import lru_cache
+from typing import List
+from sentence_transformers import SentenceTransformer
 
-
-def get_client() -> genai.Client:
-    """Initialise et retourne le client officiel Google GenAI."""
-    global _client
-    if _client is None:
-        # Vérifie que la clé API est bien définie avant tout appel réseau
-        if not settings.gemini_api_key:
-            raise ValueError("GEMINI_API_KEY manquante dans le fichier .env")
-        _client = genai.Client(api_key=settings.gemini_api_key)
-    return _client
+# Modèle multilingue (français, anglais, etc.) produisant des vecteurs de 768 dimensions
+LOCAL_EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-mpnet-base-v2"
 
 
-def embed_text(text: str) -> list[float]:
+@lru_cache(maxsize=1)
+def _get_model() -> SentenceTransformer:
     """
-    Transforme un texte (question ou fragment de cours) en un vecteur numérique
-    de dimension 768 (ou celle définie dans EMBEDDING_DIMENSION).
+    Charge le modèle d'embedding une seule fois en mémoire (mise en cache).
+    Le premier appel télécharge le modèle (~1 Go) puis le réutilise instantanément.
     """
-    client = get_client()
-    response = client.models.embed_content(
-        model=settings.gemini_embedding_model,
-        contents=text,
-        config=types.EmbedContentConfig(
-            # Force la dimension du vecteur pour qu'elle corresponde exactement à pgvector
-            output_dimensionality=settings.embedding_dimension
-        ),
-    )
-    # On extrait la liste des nombres flottants du premier (et unique) embedding retourné
-    return list(response.embeddings[0].values)
+    return SentenceTransformer(LOCAL_EMBEDDING_MODEL)
 
 
-def embed_batch(texts: list[str]) -> list[list[float]]:
+def embed_text(text: str) -> List[float]:
     """
-    Vectorise une liste complète de fragments de texte.
-    Retourne une liste de vecteurs dans le même ordre que les textes d'entrée.
+    Transforme un texte unique en vecteur flottant normalisé de 768 dimensions.
+    """
+    model = _get_model()
+    vector = model.encode(text, normalize_embeddings=True)
+    return vector.tolist()
+
+
+def embed_batch(texts: List[str]) -> List[List[float]]:
+    """
+    Transforme une liste de fragments (chunks) en vecteurs de 768 dimensions en une seule passe.
     """
     if not texts:
         return []
-    return [embed_text(t) for t in texts]
+    model = _get_model()
+    vectors = model.encode(texts, normalize_embeddings=True)
+    return [v.tolist() for v in vectors]

@@ -5,7 +5,7 @@ from kafka import KafkaConsumer
 from app.config import settings
 from app.chunker import chunk_text
 from app.embeddings import embed_batch
-from app.db import store_chunks
+from app.db import get_rag_config, store_chunks
 
 # Logger dédié pour suivre facilement l'indexation asynchrone dans la console
 logger = logging.getLogger("service-rag.kafka")
@@ -43,22 +43,39 @@ def _consume_loop() -> None:
                 for msg in messages:
                     payload = msg.value or {}
                     # Récupère les champs attendus (tolère les variantes ressourceId/id et contenu/texte)
-                    ressource_id = str(payload.get("ressourceId") or payload.get("id") or "")
+                    raw_id = payload.get("ressourceId") or payload.get("id")
                     titre = str(payload.get("titre") or "Sans titre")
                     contenu = str(payload.get("contenu") or payload.get("texte") or "")
 
                     # Ignore les messages incomplets
-                    if not ressource_id or not contenu:
+                    if raw_id is None or not contenu:
                         continue
 
                     try:
-                        # Pipeline complet : découpage -> embeddings Gemini -> stockage pgvector
-                        chunks = chunk_text(contenu)
+                        # Convertit l'identifiant en entier pour correspondre à db.store_chunks
+                        ressource_id = int(raw_id)
+                        # Lit la configuration active depuis la table configuration_moteur_ia
+                        cfg = get_rag_config()
+                        # Pipeline complet : découpage dynamique -> embeddings locaux -> stockage pgvector
+                        chunks = chunk_text(
+                            contenu,
+                            chunk_size=cfg["taille_fragment"],
+                            chunk_overlap=cfg["chevauchement"],
+                        )
+                        if not chunks:
+                            logger.warning("Ressource %d ignorée : aucun fragment généré", ressource_id)
+                            continue
                         vectors = embed_batch(chunks)
                         count = store_chunks(ressource_id, titre, chunks, vectors)
-                        logger.info("Ressource '%s' indexée (%d fragments)", ressource_id, count)
+                        logger.info(
+                            "Ressource %d indexée (%d fragments, taille=%d, chevauchement=%d)",
+                            ressource_id,
+                            count,
+                            cfg["taille_fragment"],
+                            cfg["chevauchement"],
+                        )
                     except Exception as exc:
-                        logger.error("Erreur indexation Kafka ressource '%s': %s", ressource_id, exc)
+                        logger.error("Erreur indexation Kafka ressource '%s': %s", raw_id, exc)
     finally:
         consumer.close()
 
