@@ -1,0 +1,62 @@
+# ==============================================================================
+# CONFIGURATION DU MICROSERVICE QUIZ (service-quiz - Port 8086)
+# Génère des quiz/évaluations (F9) via RAG + LLM et assure la correction auto (F12).
+# Aucune table propre : la persistance est déléguée à service-pedagogique.
+# ==============================================================================
+server:
+  port: 8086
+
+spring:
+  application:
+    name: service-quiz
+
+  config:
+    import: "optional:configserver:http://localhost:8888"
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8180/realms/edugen}
+
+# ==============================================================================
+# INTÉGRATION DES SERVICES EXTERNES (RAG, PÉDAGOGIQUE, OLLAMA, KAFKA)
+# ==============================================================================
+edugen:
+  rag:
+    url: ${RAG_SERVICE_URL:http://localhost:8084}
+  pedagogique:
+    url: ${PEDAGOGIQUE_SERVICE_URL:http://localhost:8083}
+  ollama:
+    url: ${OLLAMA_URL:http://localhost:11434}
+    model: ${OLLAMA_MODEL:llama3.2}
+  kafka:
+    topic-audit: evenements.audit
+
+# ==============================================================================
+# DÉCOUVERTE DE SERVICES (NETFLIX EUREKA)
+# ==============================================================================
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+# ==============================================================================
+# SUPERVISION & SONDES DE SANTÉ (SPRING BOOT ACTUATOR)
+# ==============================================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
