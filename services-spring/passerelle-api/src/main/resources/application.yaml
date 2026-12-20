@@ -32,25 +32,49 @@ spring:
                   - GET
                   - POST
                   - PUT
+                  - PATCH
                   - DELETE
                   - OPTIONS
                 allowedHeaders: "*"
                 allowCredentials: true
           routes:
+            # 1. Service Utilisateurs (port 8081) : utilisateurs + matières
             - id: service-utilisateurs-route
               uri: lb://service-utilisateurs
               predicates:
-                - Path=/api/v1/utilisateurs/**
+                - Path=/api/v1/utilisateurs/**,/api/v1/matieres/**
+
+            # 2. Service Traçabilité & Audit (port 8082)
             - id: service-tracabilite-route
               uri: lb://service-tracabilite
               predicates:
                 - Path=/api/v1/historique/**
+
+            # 3. Service Pédagogique (port 8083) : contenus, cours, questions, quiz, réponses
+            - id: service-pedagogique-route
+              uri: lb://service-pedagogique
+              predicates:
+                - Path=/api/contenus/**,/api/cours/**,/api/questions/**,/api/quiz/**,/api/reponses-apprenant/**
+
+            # 4. Service RAG (Python FastAPI - port 8084)
             - id: service-rag-route
-              uri: http://localhost:8000
+              uri: http://localhost:8084
               predicates:
                 - Path=/api/rag/**
               filters:
                 - StripPrefix=2
+
+            # 5. Service Génération de contenus IA (port 8085)
+            - id: service-generation-route
+              uri: http://localhost:8085
+              predicates:
+                - Path=/api/v1/generation/**
+
+            # 6. Service Quiz (port 8086) : génération (F9) et correction auto (F12)
+            - id: service-quiz-route
+              uri: lb://service-quiz
+              predicates:
+                - Path=/api/v1/quiz/**
 
 eureka:
   client:
@@ -62,3 +86,6 @@ management:
     web:
       exposure:
         include: health,info,gateway
+  endpoint:
+    gateway:
+      enabled: true
