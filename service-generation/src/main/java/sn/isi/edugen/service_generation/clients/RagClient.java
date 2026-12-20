@@ -3,7 +3,6 @@ package sn.isi.edugen.service_generation.clients;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -17,15 +16,6 @@ import java.util.List;
 /**
  * Client HTTP chargé de communiquer avec le microservice de recherche documentaire
  * {@code service-rag} (Python / pgvector).
- *
- * <p>Correspondance avec la conception du mémoire :
- * <ul>
- *     <li><b>Phase 2 du pipeline RAG (Figure 10.1, étapes 7 à 9) :</b> Récupère les fragments
- *     pertinents du corpus pédagogique correspondant à la requête de l'apprenant.</li>
- *     <li><b>Contrainte CQ4 :</b> Transmet l'identifiant de l'utilisateur et la matière afin
- *     de restreindre la recherche aux documents autorisés et garantir la traçabilité des sources.</li>
- * </ul>
- * </p>
  */
 @Component
 public class RagClient {
@@ -49,25 +39,30 @@ public class RagClient {
     }
 
     /**
-     * Interroge {@code service-rag} pour récupérer les fragments documentaires pertinents.
+     * Interroge {@code service-rag} ({@code POST /search}) pour récupérer les fragments pertinents.
      *
-     * @param request paramètres de recherche (requête, utilisateur, matière, k, seuil, modèle d'embedding)
+     * @param request paramètres de recherche (sérialisés en query, top_k, threshold, ressource_id)
      * @return la liste des fragments pertinents trouvés (vide si aucun ne dépasse le seuil)
      * @throws RagServiceException si la communication avec {@code service-rag} échoue
      */
     public List<RagFragmentDto> rechercherFragments(RagSearchRequestDto request) {
         try {
-            log.info("Appel à service-rag ({}/api/v1/rag/search) pour l'utilisateur {}",
+            log.info("Appel à service-rag ({}/search) pour l'utilisateur {}",
                     ragBaseUrl, request.getUtilisateurId());
 
-            List<RagFragmentDto> fragments = restClient.post()
-                    .uri("/api/v1/rag/search")
+            RagSearchEnvelope response = restClient.post()
+                    .uri("/search")
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
                     .retrieve()
-                    .body(new ParameterizedTypeReference<List<RagFragmentDto>>() {});
+                    .body(RagSearchEnvelope.class);
 
-            return (fragments != null) ? fragments : Collections.emptyList();
+            if (response == null || response.getResults() == null) {
+                return Collections.emptyList();
+            }
+
+            log.info("Réponse service-rag : {} fragment(s) trouvé(s)", response.getResults().size());
+            return response.getResults();
 
         } catch (Exception ex) {
             log.error("Échec de la communication avec service-rag ({}) : {}", ragBaseUrl, ex.getMessage());
@@ -75,6 +70,23 @@ public class RagClient {
                     "Impossible de contacter le service de recherche documentaire (service-rag).",
                     ex
             );
+        }
+    }
+
+    /**
+     * Enveloppe interne correspondant à la réponse JSON de {@code POST /search}
+     * dans {@code app/main.py} ({@code {"statut": ..., "results": [...]}}).
+     */
+    private static class RagSearchEnvelope {
+
+        private List<RagFragmentDto> results;
+
+        public List<RagFragmentDto> getResults() {
+            return results;
+        }
+
+        public void setResults(List<RagFragmentDto> results) {
+            this.results = results;
         }
     }
 }
