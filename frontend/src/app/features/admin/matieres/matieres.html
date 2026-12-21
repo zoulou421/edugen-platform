@@ -1,1 +1,154 @@
-<p>matieres works!</p>
+<section class="page-header">
+  <div>
+    <h1>Gestion des matières</h1>
+    <p class="subtitle">
+      Référentiel pédagogique synchronisé avec <code>service-utilisateurs</code> via la passerelle API.
+    </p>
+  </div>
+
+  <div class="header-actions">
+    <button type="button" class="btn btn-outline" (click)="chargerMatieres()">
+      ↻ Actualiser
+    </button>
+    <button type="button" class="btn btn-primary" (click)="ouvrirCreation()">
+      + Nouvelle matière
+    </button>
+  </div>
+</section>
+
+<!-- Barre de recherche & compteur -->
+<div class="card toolbar">
+  <input
+    type="text"
+    class="search-input"
+    placeholder="Rechercher par intitulé ou description..."
+    [ngModel]="searchQuery()"
+    (ngModelChange)="searchQuery.set($event)"
+  />
+  <span class="count-badge">
+    {{ matieresFiltrees().length }} matière(s)
+  </span>
+</div>
+
+<!-- États : Chargement / Erreur / Vide / Tableau -->
+@if (loading()) {
+  <div class="card state-box">
+    <p>Chargement des matières en cours...</p>
+  </div>
+} @else if (errorMessage()) {
+  <div class="card state-box state-error">
+    <p>⚠️ {{ errorMessage() }}</p>
+    <button type="button" class="btn btn-primary" (click)="chargerMatieres()">
+      Réessayer
+    </button>
+  </div>
+} @else if (matieresFiltrees().length === 0) {
+  <div class="card state-box">
+    <p>Aucune matière enregistrée. Cliquez sur « + Nouvelle matière » pour commencer.</p>
+  </div>
+} @else {
+  <div class="card table-container">
+    <table class="data-table">
+      <thead>
+      <tr>
+        <th>ID</th>
+        <th>Intitulé</th>
+        <th>Description</th>
+        <th class="text-right">Actions</th>
+      </tr>
+      </thead>
+      <tbody>
+        @for (m of matieresFiltrees(); track m.id) {
+          <tr>
+            <td>#{{ m.id }}</td>
+            <td><strong>{{ m.intitule }}</strong></td>
+            <td>
+              @if (m.description) {
+                <span>{{ m.description }}</span>
+              } @else {
+                <span class="muted">—</span>
+              }
+            </td>
+            <td class="text-right">
+              <div class="actions-cell">
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  title="Modifier"
+                  (click)="ouvrirModification(m)"
+                >
+                  ✏️
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger-ghost btn-sm"
+                  title="Supprimer"
+                  (click)="supprimer(m)"
+                >
+                  🗑️
+                </button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+<!-- Modale Création / Modification -->
+@if (showModal()) {
+  <div class="modal-backdrop" (click)="fermerModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>{{ editingId() ? 'Modifier la matière' : 'Nouvelle matière' }}</h2>
+        <button type="button" class="close-btn" (click)="fermerModal()">×</button>
+      </div>
+
+      @if (formError()) {
+        <div class="alert-error">⚠️ {{ formError() }}</div>
+      }
+
+      <form (ngSubmit)="enregistrer()" class="modal-form">
+        <div class="form-group">
+          <label for="intitule">Intitulé *</label>
+          <input
+            id="intitule"
+            name="intitule"
+            type="text"
+            [(ngModel)]="form.intitule"
+            maxlength="150"
+            placeholder="Ex : Architecture Microservices & IA"
+            required
+          />
+          <small class="char-count">{{ form.intitule.length }} / 150 caractères</small>
+        </div>
+
+        <div class="form-group">
+          <label for="description">Description</label>
+          <textarea
+            id="description"
+            name="description"
+            rows="4"
+            [(ngModel)]="form.description"
+            placeholder="Présentation des objectifs ou du contenu de la matière..."
+          ></textarea>
+        </div>
+
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="btn btn-outline"
+            (click)="fermerModal()"
+            [disabled]="saving()"
+          >
+            Annuler
+          </button>
+          <button type="submit" class="btn btn-primary" [disabled]="saving()">
+            {{ saving() ? 'Enregistrement...' : (editingId() ? 'Mettre à jour' : 'Créer') }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}

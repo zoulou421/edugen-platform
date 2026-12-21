@@ -1,0 +1,143 @@
+<section class="page-header">
+  <div>
+    <h1>Traçabilité & Audit</h1>
+    <p class="subtitle">
+      Journal système alimenté par Apache Kafka via <code>service-tracabilite</code>.
+    </p>
+  </div>
+
+  <div class="header-actions">
+    <button type="button" class="btn btn-outline" (click)="reinitialiser()">
+      ↻ Réinitialiser / Actualiser
+    </button>
+  </div>
+</section>
+
+<!-- Panneau de filtres (3 endpoints dédiés) -->
+<div class="card filters-grid">
+  <div class="filter-box">
+    <label for="filtreUser">Par ID utilisateur</label>
+    <div class="filter-inline">
+      <input
+        id="filtreUser"
+        type="number"
+        min="1"
+        placeholder="Ex : 1"
+        [(ngModel)]="filtreUtilisateurId"
+      />
+      <button type="button" class="btn btn-primary btn-sm" (click)="filtrerParUtilisateur()">
+        Filtrer
+      </button>
+    </div>
+  </div>
+
+  <div class="filter-box">
+    <label for="filtreAction">Par code d'action</label>
+    <div class="filter-inline">
+      <input
+        id="filtreAction"
+        type="text"
+        placeholder="Ex : CREATION_UTILISATEUR"
+        [(ngModel)]="filtreAction"
+      />
+      <button type="button" class="btn btn-primary btn-sm" (click)="filtrerParAction()">
+        Filtrer
+      </button>
+    </div>
+  </div>
+
+  <div class="filter-box filter-periode">
+    <label>Par période</label>
+    <div class="filter-inline">
+      <input type="datetime-local" [(ngModel)]="filtreDebut" />
+      <input type="datetime-local" [(ngModel)]="filtreFin" />
+      <button type="button" class="btn btn-primary btn-sm" (click)="filtrerParPeriode()">
+        Filtrer
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Barre d'info -->
+<div class="results-bar">
+  <span class="count-badge">{{ totalElements() }} trace(s) d'audit</span>
+  @if (modeFiltre() !== 'TOUT') {
+    <span class="mode-tag">Filtre actif : {{ modeFiltre() }}</span>
+  }
+</div>
+
+<!-- États : Chargement / Erreur / Vide / Tableau -->
+@if (loading()) {
+  <div class="card state-box">
+    <p>Chargement du journal d'audit...</p>
+  </div>
+} @else if (errorMessage()) {
+  <div class="card state-box state-error">
+    <p>⚠️ {{ errorMessage() }}</p>
+    <button type="button" class="btn btn-primary" (click)="chargerTout(0)">
+      Réessayer
+    </button>
+  </div>
+} @else if (logs().length === 0) {
+  <div class="card state-box">
+    <p>Aucune trace d'audit trouvée pour ce critère.</p>
+  </div>
+} @else {
+  <div class="card table-container">
+    <table class="data-table">
+      <thead>
+      <tr>
+        <th>ID</th>
+        <th>Date & Heure</th>
+        <th>Utilisateur</th>
+        <th>Action</th>
+        <th>Détails</th>
+      </tr>
+      </thead>
+      <tbody>
+        @for (log of logs(); track log.id) {
+          <tr>
+            <td>#{{ log.id }}</td>
+            <td class="date-cell">{{ formatDate(log.dateHeure) }}</td>
+            <td>
+              @if (log.utilisateurId !== null) {
+                <span class="user-chip">ID #{{ log.utilisateurId }}</span>
+              } @else {
+                <span class="muted">Système</span>
+              }
+            </td>
+            <td>
+              <span [class]="getActionBadgeClass(log.action)">{{ log.action }}</span>
+            </td>
+            <td class="details-cell">{{ log.details }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination (uniquement en mode "TOUT") -->
+  @if (modeFiltre() === 'TOUT' && totalPages() > 1) {
+    <div class="pagination">
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        [disabled]="page() === 0"
+        (click)="pagePrecedente()"
+      >
+        ← Précédent
+      </button>
+      <span class="page-info">
+        Page {{ page() + 1 }} / {{ totalPages() }}
+      </span>
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        [disabled]="page() + 1 >= totalPages()"
+        (click)="pageSuivante()"
+      >
+        Suivant →
+      </button>
+    </div>
+  }
+}

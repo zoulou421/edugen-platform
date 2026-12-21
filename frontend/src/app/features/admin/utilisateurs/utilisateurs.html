@@ -1,1 +1,283 @@
-<p>utilisateurs works!</p>
+<section class="page-header">
+  <div>
+    <h1>Gestion des utilisateurs</h1>
+    <p class="subtitle">
+      Liste synchronisée depuis <code>service-utilisateurs</code> via la passerelle API.
+    </p>
+  </div>
+
+  <div class="header-actions">
+    <button type="button" class="btn btn-outline" (click)="chargerUtilisateurs()">
+      ↻ Actualiser
+    </button>
+    <button type="button" class="btn btn-primary" (click)="ouvrirCreation()">
+      + Nouvel utilisateur
+    </button>
+  </div>
+</section>
+
+<!-- Barre de recherche & compteur -->
+<div class="card toolbar">
+  <input
+    type="text"
+    class="search-input"
+    placeholder="Rechercher par nom, prénom, email ou rôle..."
+    [ngModel]="searchQuery()"
+    (ngModelChange)="searchQuery.set($event)"
+  />
+  <span class="count-badge">
+    {{ utilisateursFiltres().length }} utilisateur(s)
+  </span>
+</div>
+
+<!-- États : Chargement / Erreur / Tableau -->
+@if (loading()) {
+  <div class="card state-box">
+    <p>Chargement des utilisateurs en cours...</p>
+  </div>
+} @else if (errorMessage()) {
+  <div class="card state-box state-error">
+    <p>⚠️ {{ errorMessage() }}</p>
+    <button type="button" class="btn btn-primary" (click)="chargerUtilisateurs()">
+      Réessayer
+    </button>
+  </div>
+} @else if (utilisateursFiltres().length === 0) {
+  <div class="card state-box">
+    <p>Aucun utilisateur trouvé.</p>
+  </div>
+} @else {
+  <div class="card table-container">
+    <table class="data-table">
+      <thead>
+      <tr>
+        <th>Utilisateur</th>
+        <th>Email</th>
+        <th>Rôles</th>
+        <th>Statut</th>
+        <th>Matières affectées</th>
+        <th>Date de création</th>
+        <th class="text-right">Actions</th>
+      </tr>
+      </thead>
+      <tbody>
+        @for (user of utilisateursFiltres(); track user.id) {
+          <tr>
+            <td>
+              <div class="user-cell">
+                <div class="avatar">
+                  {{ (user.prenom?.[0] || '') + (user.nom?.[0] || '') }}
+                </div>
+                <div>
+                  <div class="user-fullname">{{ user.prenom }} {{ user.nom }}</div>
+                  <div class="user-id">ID #{{ user.id }}</div>
+                </div>
+              </div>
+            </td>
+            <td>{{ user.email }}</td>
+            <td>
+              <div class="badges-group">
+                @for (role of user.roles; track role) {
+                  <span [class]="getRoleBadgeClass(role)">{{ role }}</span>
+                }
+              </div>
+            </td>
+            <td>
+              <span
+                class="status-pill"
+                [class.status-active]="user.statut === 'ACTIF'"
+                [class.status-inactive]="user.statut !== 'ACTIF'"
+              >
+                {{ user.statut }}
+              </span>
+            </td>
+            <td>
+              @if (user.matieres && user.matieres.length > 0) {
+                <span class="matieres-text">{{ user.matieres.join(', ') }}</span>
+              } @else {
+                <span class="muted">—</span>
+              }
+            </td>
+            <td>{{ user.dateCreation }}</td>
+            <td class="text-right">
+              <div class="actions-cell">
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  title="Affecter une matière"
+                  (click)="ouvrirAffectationMatieres(user)"
+                >
+                  📚
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  title="Modifier"
+                  (click)="ouvrirModification(user)"
+                >
+                  ✏️
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-danger-ghost btn-sm"
+                  title="Supprimer"
+                  (click)="supprimerUtilisateur(user)"
+                >
+                  🗑️
+                </button>
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+
+<!-- Modale Création / Modification d'un utilisateur -->
+@if (showUserModal()) {
+  <div class="modal-backdrop" (click)="fermerUserModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>{{ editingUserId() ? 'Modifier l’utilisateur' : 'Nouvel utilisateur' }}</h2>
+        <button type="button" class="close-btn" (click)="fermerUserModal()">×</button>
+      </div>
+
+      @if (formError()) {
+        <div class="alert-error">⚠️ {{ formError() }}</div>
+      }
+
+      <form (ngSubmit)="enregistrerUtilisateur()" class="modal-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="prenom">Prénom *</label>
+            <input
+              id="prenom"
+              name="prenom"
+              type="text"
+              [(ngModel)]="formUser.prenom"
+              placeholder="Ex : Fatou"
+              required
+            />
+          </div>
+          <div class="form-group">
+            <label for="nom">Nom *</label>
+            <input
+              id="nom"
+              name="nom"
+              type="text"
+              [(ngModel)]="formUser.nom"
+              placeholder="Ex : Diop"
+              required
+            />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="email">Adresse email *</label>
+          <input
+            id="email"
+            name="email"
+            type="email"
+            [(ngModel)]="formUser.email"
+            placeholder="Ex : enseignant@isi.sn"
+            required
+          />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="role">Rôle</label>
+            <select id="role" name="role" [(ngModel)]="formUser.role">
+              <option value="ENSEIGNANT">Enseignant</option>
+              <option value="APPRENANT">Apprenant</option>
+              <option value="ADMINISTRATEUR">Administrateur</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="statut">Statut</label>
+            <select id="statut" name="statut" [(ngModel)]="formUser.statut">
+              <option value="ACTIF">ACTIF</option>
+              <option value="INACTIF">INACTIF</option>
+              <option value="SUSPENDU">SUSPENDU</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="btn btn-outline"
+            (click)="fermerUserModal()"
+            [disabled]="saving()"
+          >
+            Annuler
+          </button>
+          <button type="submit" class="btn btn-primary" [disabled]="saving()">
+            {{ saving() ? 'Enregistrement...' : (editingUserId() ? 'Mettre à jour' : 'Créer') }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+}
+
+<!-- Modale Affectation de matière -->
+@if (showMatiereModal() && selectedUser()) {
+  <div class="modal-backdrop" (click)="fermerMatiereModal()">
+    <div class="modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Matières — {{ selectedUser()?.prenom }} {{ selectedUser()?.nom }}</h2>
+        <button type="button" class="close-btn" (click)="fermerMatiereModal()">×</button>
+      </div>
+
+      @if (matiereError()) {
+        <div class="alert-error">⚠️ {{ matiereError() }}</div>
+      }
+
+      <div class="modal-form">
+        <div class="form-group">
+          <label>Matières déjà affectées</label>
+          @if (selectedUser()?.matieres?.length) {
+            <div class="badges-group">
+              @for (m of selectedUser()?.matieres; track m) {
+                <span class="badge-role badge-enseignant">{{ m }}</span>
+              }
+            </div>
+          } @else {
+            <span class="muted">Aucune matière affectée pour le moment.</span>
+          }
+        </div>
+
+        <div class="form-group">
+          <label for="matiereSelect">Affecter une nouvelle matière</label>
+          <select id="matiereSelect" [(ngModel)]="selectedMatiereId">
+            <option [ngValue]="null">-- Sélectionner une matière --</option>
+            @for (m of matieres(); track m.id) {
+              <option [ngValue]="m.id">{{ m.intitule }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="modal-actions">
+          <button
+            type="button"
+            class="btn btn-outline"
+            (click)="fermerMatiereModal()"
+            [disabled]="savingMatiere()"
+          >
+            Fermer
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            (click)="affecterMatiere()"
+            [disabled]="savingMatiere() || !selectedMatiereId"
+          >
+            {{ savingMatiere() ? 'Affectation...' : 'Affecter' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}
