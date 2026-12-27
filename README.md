@@ -8,7 +8,7 @@ EduGen est une plateforme pédagogique basée sur une architecture **microservic
 ![BPMN processus.png](BPMN%20processus.png)
 
 
-## 1. Architecture Globale
+## 1. Architecture Techniques microservices
 
 ![architecture techniques microservices.png](architecture%20techniques%20microservices.png)
 
@@ -64,6 +64,16 @@ service-utilisateurs  service-pedago  service-gen   service-quiz   service-traca
 - Espaces dédiés : **Apprenant**, **Enseignant**, **Administrateur**
 
 ---
+
+## Architecture fonctionnelle de l'application
+![architecture fonctionnelle.png](architecture%20fonctionnelle.png)
+
+## Diagramme globale de classe
+![diagramme de classe globale.png](diagramme%20de%20classe%20globale.png)
+
+
+## Schema de base de données
+![schema BDD.png](schema%20BDD.png)
 
 ## 3. Description des Microservices
 
