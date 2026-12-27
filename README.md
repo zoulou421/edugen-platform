@@ -3,8 +3,15 @@
 EduGen est une plateforme pédagogique basée sur une architecture **microservices**, intégrant la **génération de contenus et de quiz assistée par IA (RAG + LLM local)**, la **correction automatique**, l'**authentification sécurisée (Keycloak)** et la **traçabilité événementielle (Kafka)**.
 
 ---
+## 0. BPMN du système EDUGEN
+
+![BPMN processus.png](BPMN%20processus.png)
+
 
 ## 1. Architecture Globale
+
+![architecture techniques microservices.png](architecture%20techniques%20microservices.png)
+
 
 ```text
                       ┌─────────────────────────┐
