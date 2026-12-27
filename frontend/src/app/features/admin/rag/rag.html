@@ -1,0 +1,307 @@
+<!-- Conteneur principal de l'interface Assistant RAG (Espace Administrateur — P2 / P3) -->
+<div class="rag-page">
+  <!-- En-tête de la page -->
+  <header class="rag-header">
+    <div>
+      <h1>Assistant RAG</h1>
+      <p class="subtitle">
+        Recherche sémantique vectorielle (pgvector) et indexation du corpus pédagogique.
+      </p>
+    </div>
+    <button
+      type="button"
+      class="btn btn-secondary"
+      (click)="checkHealth()"
+      [disabled]="healthLoading"
+    >
+      {{ healthLoading ? 'Vérification...' : '↻ Actualiser l’état' }}
+    </button>
+  </header>
+
+  <!-- Bandeau d'état de service-rag (GET /health) -->
+  <section class="health-banner" [class.is-up]="health?.status === 'UP'" [class.is-down]="!!healthError">
+    @if (health) {
+      <div class="health-status">
+        <span class="status-dot"></span>
+        <strong>{{ health.service }} : {{ health.status }}</strong>
+      </div>
+      <div class="health-meta">
+        <span>Modèle : <strong>{{ health.embedding_model_active }}</strong> ({{ health.dimension }}d)</span>
+        <span>Chunk : <strong>{{ health.taille_fragment }}</strong> / Overlap : <strong>{{ health.chevauchement }}</strong></span>
+        <span>Top-K : <strong>{{ health.nb_resultats }}</strong></span>
+        <span>Seuil : <strong>{{ health.seuil_similarite }}</strong></span>
+      </div>
+    } @else if (healthError) {
+      <div class="health-status">
+        <span class="status-dot"></span>
+        <strong>{{ healthError }}</strong>
+      </div>
+    } @else {
+      <div class="health-status">Vérification de la disponibilité de service-rag...</div>
+    }
+  </section>
+
+  <!-- Barre d'onglets : Recherche / Indexation -->
+  <nav class="tabs">
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab === 'search'"
+      (click)="setTab('search')"
+    >
+      Recherche sémantique
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab === 'index'"
+      (click)="setTab('index')"
+    >
+      Indexer un document
+    </button>
+  </nav>
+
+  <!-- ====================================================================== -->
+  <!-- ONGLET 1 : RECHERCHE SÉMANTIQUE (POST /search)                         -->
+  <!-- ====================================================================== -->
+  @if (activeTab === 'search') {
+    <section class="card">
+      <h2>Interroger le corpus pédagogique</h2>
+
+      <form (ngSubmit)="onSearch()" class="form-grid">
+        <div class="form-group full-width">
+          <label for="searchQuery">Question ou mot-clé *</label>
+          <input
+            id="searchQuery"
+            name="searchQuery"
+            type="text"
+            [(ngModel)]="searchQuery"
+            placeholder="Ex : C'est quoi Apache Kafka ?"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="searchTopK">Nombre de résultats (top_k)</label>
+          <input
+            id="searchTopK"
+            name="searchTopK"
+            type="number"
+            min="1"
+            max="20"
+            [(ngModel)]="searchTopK"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="searchThreshold">Seuil de similarité (0 à 1)</label>
+          <input
+            id="searchThreshold"
+            name="searchThreshold"
+            type="number"
+            step="0.05"
+            min="0"
+            max="1"
+            [(ngModel)]="searchThreshold"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="searchRessourceId">ID Ressource (optionnel)</label>
+          <input
+            id="searchRessourceId"
+            name="searchRessourceId"
+            type="number"
+            [(ngModel)]="searchRessourceId"
+            placeholder="Toutes"
+          />
+        </div>
+
+        <div class="form-actions full-width">
+          <button type="submit" class="btn btn-primary" [disabled]="searching">
+            {{ searching ? 'Recherche en cours...' : 'Rechercher' }}
+          </button>
+        </div>
+      </form>
+
+      @if (searchError) {
+        <div class="alert alert-error">{{ searchError }}</div>
+      }
+
+      <!-- Affichage des résultats de la recherche -->
+      @if (searchResult) {
+        <div class="results-section">
+          <div class="results-header">
+            <span class="badge" [class.badge-ok]="searchResult.statut === 'ok'" [class.badge-warn]="searchResult.statut === 'insuffisant'">
+              Statut : {{ searchResult.statut }}
+            </span>
+            <span class="badge badge-info">
+              Source : {{ searchResult.source }}
+            </span>
+            <span class="results-count">
+              {{ searchResult.results.length }} fragment(s) trouvé(s)
+            </span>
+          </div>
+
+          @if (searchResult.results.length === 0) {
+            <div class="empty-state">
+              Aucun fragment pertinent n'atteint le seuil de {{ searchResult.threshold }}.
+              Insuffisance documentaire détectée.
+            </div>
+          } @else {
+            <div class="fragments-list">
+              @for (frag of searchResult.results; track frag.id) {
+                <article class="fragment-card">
+                  <div class="fragment-meta">
+                    <span class="fragment-title">
+                      {{ frag.titre }} <small>(Ressource #{{ frag.ressource_id }} · Pos. {{ frag.position }})</small>
+                    </span>
+                    <span class="similarity-score">
+                      {{ formatSimilarity(frag.similarity) }}
+                    </span>
+                  </div>
+                  <p class="fragment-content">{{ frag.contenu }}</p>
+                </article>
+              }
+            </div>
+          }
+        </div>
+      }
+    </section>
+  }
+
+  <!-- ====================================================================== -->
+  <!-- ONGLET 2 : INDEXATION DE TEXTE OU PDF (POST /index & /index/pdf)       -->
+  <!-- ====================================================================== -->
+  @if (activeTab === 'index') {
+    <section class="card">
+      <h2>Indexer une nouvelle ressource</h2>
+
+      <!-- Sélecteur de mode : Texte brut vs Fichier PDF -->
+      <div class="mode-switch">
+        <button
+          type="button"
+          class="btn"
+          [class.btn-primary]="indexMode === 'text'"
+          [class.btn-secondary]="indexMode !== 'text'"
+          (click)="indexMode = 'text'"
+        >
+          Texte brut
+        </button>
+        <button
+          type="button"
+          class="btn"
+          [class.btn-primary]="indexMode === 'pdf'"
+          [class.btn-secondary]="indexMode !== 'pdf'"
+          (click)="indexMode = 'pdf'"
+        >
+          Fichier PDF
+        </button>
+      </div>
+
+      <form (ngSubmit)="onIndexSubmit()" class="form-grid">
+        <!-- Rattachement Matière & Enseignant source (Traçabilité P5 -> P2/P3 -> P12) -->
+        <div class="form-group">
+          <label for="selectedMatiereId">Matière *</label>
+          <select
+            id="selectedMatiereId"
+            name="selectedMatiereId"
+            [(ngModel)]="selectedMatiereId"
+            required
+          >
+            <option [ngValue]="null">-- Sélectionner une matière --</option>
+            @for (m of matieres; track m.id) {
+              <option [ngValue]="m.id">{{ m.intitule }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="selectedEnseignantId">Enseignant source *</label>
+          <select
+            id="selectedEnseignantId"
+            name="selectedEnseignantId"
+            [(ngModel)]="selectedEnseignantId"
+            required
+          >
+            <option [ngValue]="null">-- Sélectionner un enseignant --</option>
+            @for (e of enseignants; track e.id) {
+              <option [ngValue]="e.id">{{ e.prenom }} {{ e.nom }} ({{ e.email }})</option>
+            }
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="indexRessourceId">ID de la ressource *</label>
+          <input
+            id="indexRessourceId"
+            name="indexRessourceId"
+            type="number"
+            [(ngModel)]="indexRessourceId"
+            placeholder="Ex : 1"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="indexTitre">Titre du document *</label>
+          <input
+            id="indexTitre"
+            name="indexTitre"
+            type="text"
+            [(ngModel)]="indexTitre"
+            placeholder="Ex : Introduction aux microservices"
+            required
+          />
+        </div>
+
+        @if (indexMode === 'text') {
+          <div class="form-group full-width">
+            <label for="indexContenu">Contenu texte à vectoriser *</label>
+            <textarea
+              id="indexContenu"
+              name="indexContenu"
+              rows="8"
+              [(ngModel)]="indexContenu"
+              placeholder="Collez ici le texte pédagogique à découper et indexer dans pgvector..."
+              required
+            ></textarea>
+          </div>
+        } @else {
+          <div class="form-group full-width">
+            <label for="pdfFile">Fichier PDF *</label>
+            <input
+              id="pdfFile"
+              type="file"
+              accept="application/pdf"
+              (change)="onFileSelected($event)"
+              required
+            />
+            @if (selectedFile) {
+              <small class="file-info">Fichier sélectionné : {{ selectedFile.name }}</small>
+            }
+          </div>
+        }
+
+        <div class="form-actions full-width">
+          <button type="submit" class="btn btn-primary" [disabled]="indexing">
+            {{ indexing ? 'Indexation en cours...' : 'Lancer l’indexation' }}
+          </button>
+        </div>
+      </form>
+
+      @if (indexError) {
+        <div class="alert alert-error">{{ indexError }}</div>
+      }
+
+      @if (indexResult) {
+        <div class="alert alert-success">
+          <strong>Indexation réussie !</strong>
+          {{ indexResult.chunks_indexed }} fragment(s) enregistré(s) pour
+          « {{ indexResult.titre }} » (Ressource #{{ indexResult.ressource_id }} —
+          chunk {{ indexResult.taille_fragment }} / overlap {{ indexResult.chevauchement }}).
+        </div>
+      }
+    </section>
+  }
+</div>

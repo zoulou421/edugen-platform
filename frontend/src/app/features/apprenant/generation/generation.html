@@ -1,0 +1,203 @@
+<div class="gen-page">
+  <header class="gen-header">
+    <div>
+      <h1>Génération IA</h1>
+      <p class="subtitle">
+        Demandez un cours personnalisé (P9) ou posez une question en langage naturel (P6).
+      </p>
+    </div>
+  </header>
+
+  @if (referentielsError) {
+    <div class="alert alert-error">{{ referentielsError }}</div>
+  }
+
+  <nav class="tabs">
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab === 'cours'"
+      (click)="setTab('cours')"
+    >
+      Demander un cours
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab === 'reponse'"
+      (click)="setTab('reponse')"
+    >
+      Poser une question
+    </button>
+  </nav>
+
+  @if (activeTab === 'cours') {
+    <section class="card">
+      <h2>Demander un contenu personnalisé</h2>
+
+      <form (ngSubmit)="onGenerateCours()" class="form-grid">
+        <div class="form-group">
+          <label for="coursMatiereId">Matière *</label>
+          <select
+            id="coursMatiereId"
+            name="coursMatiereId"
+            [(ngModel)]="coursMatiereId"
+            required
+          >
+            <option [ngValue]="null">-- Sélectionner une matière --</option>
+            @for (m of matieres; track m.id) {
+              <option [ngValue]="m.id">{{ m.intitule }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="coursNiveau">Niveau académique *</label>
+          <select id="coursNiveau" name="coursNiveau" [(ngModel)]="coursNiveau">
+            <option value="Licence 1">Licence 1</option>
+            <option value="Licence 2">Licence 2</option>
+            <option value="Licence 3">Licence 3</option>
+            <option value="Master 1">Master 1</option>
+            <option value="Master 2">Master 2</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="coursApprenant">Apprenant</label>
+          <input
+            id="coursApprenant"
+            type="text"
+            [value]="apprenantConnecte ? (apprenantConnecte.prenom + ' ' + apprenantConnecte.nom) : 'Chargement...'"
+            readonly
+          />
+        </div>
+
+        <div class="form-group full-width">
+          <label for="coursConsigne">Sujet ou consigne pédagogique *</label>
+          <textarea
+            id="coursConsigne"
+            name="coursConsigne"
+            rows="4"
+            [(ngModel)]="coursConsigne"
+            placeholder="Ex : Rédige un cours clair sur le fonctionnement du RAG avec pgvector et Redis."
+            required
+          ></textarea>
+        </div>
+
+        <div class="form-actions full-width">
+          <button type="submit" class="btn btn-primary" [disabled]="generatingCours || !apprenantConnecte">
+            {{ generatingCours ? 'Génération en cours...' : 'Générer le cours' }}
+          </button>
+        </div>
+      </form>
+
+      @if (coursError) {
+        <div class="alert alert-error">{{ coursError }}</div>
+      }
+
+      @if (coursResult) {
+        <div class="result-box">
+          <div class="result-header">
+            <span class="badge" [class.badge-ok]="coursResult.statut === 'ok'" [class.badge-warn]="coursResult.statut === 'insuffisant'">
+              Statut : {{ coursResult.statut }}
+            </span>
+            @if (coursResult.niveau) {
+              <span class="badge badge-info">{{ coursResult.niveau }}</span>
+            }
+          </div>
+
+          @if (coursResult.statut === 'ok') {
+            <h3 class="result-title">{{ coursResult.titre }}</h3>
+            <div class="result-content">{{ coursResult.contenu }}</div>
+            @if (coursResult.sources?.length) {
+              <p class="result-sources">
+                Sources citées : {{ coursResult.sources?.join(', ') }}
+              </p>
+            }
+          } @else {
+            <div class="alert alert-warn">
+              {{ coursResult.message || 'Le corpus documentaire est insuffisant pour générer ce cours.' }}
+            </div>
+          }
+        </div>
+      }
+    </section>
+  }
+
+  @if (activeTab === 'reponse') {
+    <section class="card">
+      <h2>Poser une question en langage naturel</h2>
+
+      <form (ngSubmit)="onGenerateReponse()" class="form-grid">
+        <div class="form-group full-width">
+          <label for="reponseQuestion">Question en langage naturel *</label>
+          <input
+            id="reponseQuestion"
+            name="reponseQuestion"
+            type="text"
+            [(ngModel)]="reponseQuestion"
+            placeholder="Ex : À quoi sert le chevauchement (overlap) dans le RAG ?"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="reponseMatiereId">Matière (optionnel)</label>
+          <select
+            id="reponseMatiereId"
+            name="reponseMatiereId"
+            [(ngModel)]="reponseMatiereId"
+          >
+            <option [ngValue]="null">Toutes les matières</option>
+            @for (m of matieres; track m.id) {
+              <option [ngValue]="m.id">{{ m.intitule }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="reponseApprenant">Apprenant</label>
+          <input
+            id="reponseApprenant"
+            type="text"
+            [value]="apprenantConnecte ? (apprenantConnecte.prenom + ' ' + apprenantConnecte.nom) : 'Chargement...'"
+            readonly
+          />
+        </div>
+
+        <div class="form-actions full-width">
+          <button type="submit" class="btn btn-primary" [disabled]="generatingReponse || !apprenantConnecte">
+            {{ generatingReponse ? 'Génération en cours...' : 'Obtenir une réponse' }}
+          </button>
+        </div>
+      </form>
+
+      @if (reponseError) {
+        <div class="alert alert-error">{{ reponseError }}</div>
+      }
+
+      @if (reponseResult) {
+        <div class="result-box">
+          <div class="result-header">
+            <span class="badge" [class.badge-ok]="reponseResult.statut === 'ok'" [class.badge-warn]="reponseResult.statut === 'insuffisant'">
+              Statut : {{ reponseResult.statut }}
+            </span>
+          </div>
+
+          @if (reponseResult.statut === 'ok') {
+            <div class="result-content">{{ reponseResult.reponse }}</div>
+            @if (reponseResult.sources?.length) {
+              <p class="result-sources">
+                Sources citées : {{ reponseResult.sources?.join(', ') }}
+              </p>
+            }
+          } @else {
+            <div class="alert alert-warn">
+              {{ reponseResult.message || 'Le corpus ne contient pas assez d’éléments pour répondre.' }}
+            </div>
+          }
+        </div>
+      }
+    </section>
+  }
+</div>

@@ -1,1 +1,83 @@
-<p>cours-apprenant works!</p>
+<div class="catalogue-page">
+  <header class="page-header">
+    <h1>Mes cours (P11)</h1>
+    <p>Catalogue des cours validés par les enseignants et publiés par l'administrateur.</p>
+  </header>
+
+  <div *ngIf="erreur" class="alert-error">
+    {{ erreur }}
+  </div>
+
+  <div *ngIf="chargement" class="state-message">
+    Chargement du catalogue...
+  </div>
+
+  <div *ngIf="!chargement && coursPublies.length === 0" class="empty-state">
+    Aucun cours n'a encore été publié dans le catalogue.
+  </div>
+
+  <!-- Grille des cartes de cours -->
+  <div class="courses-grid" *ngIf="!chargement && coursPublies.length > 0">
+    <article class="course-card" *ngFor="let cours of coursPublies">
+      <div class="card-top">
+        <span class="badge-matiere">
+          {{ cours.matiereNom || 'Matière #' + cours.matiereId }}
+        </span>
+        <span class="badge-niveau" *ngIf="cours.niveau">
+          {{ cours.niveau }}
+        </span>
+      </div>
+
+      <h3 class="course-title">{{ cours.titre }}</h3>
+      <p class="course-consigne" *ngIf="cours.consigne">
+        « {{ cours.consigne }} »
+      </p>
+
+      <div class="card-actions">
+        <button class="btn-primary" (click)="consulter(cours)">
+          Consulter
+        </button>
+        <button class="btn-secondary" (click)="telechargerPdf(cours)" title="Exporter en PDF">
+          PDF
+        </button>
+        <button class="btn-secondary" (click)="telechargerTxt(cours)" title="Télécharger en texte">
+          TXT
+        </button>
+      </div>
+    </article>
+  </div>
+
+  <!-- Modal de lecture du cours -->
+  <div class="modal-backdrop" *ngIf="coursSelectionne" (click)="fermer()">
+    <div class="modal-dialog" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <div>
+          <span class="badge-matiere">
+            {{ coursSelectionne.matiereNom || 'Matière #' + coursSelectionne.matiereId }}
+          </span>
+          <h2 class="modal-title">{{ coursSelectionne.titre }}</h2>
+          <p class="course-consigne" *ngIf="coursSelectionne.consigne">
+            « {{ coursSelectionne.consigne }} »
+          </p>
+        </div>
+        <button class="btn-close" (click)="fermer()" aria-label="Fermer">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        {{ coursSelectionne.contenu || 'Aucun contenu texte disponible pour ce cours.' }}
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-secondary" (click)="telechargerTxt(coursSelectionne)">
+          Télécharger (.txt)
+        </button>
+        <button class="btn-secondary" (click)="telechargerPdf(coursSelectionne)">
+          Enregistrer en PDF
+        </button>
+        <button class="btn-primary" (click)="fermer()">
+          Fermer
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

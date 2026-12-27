@@ -1,1 +1,209 @@
-<p>quiz-apprenant works!</p>
+<div class="quiz-page">
+  <!-- En-tête -->
+  <div class="page-header">
+    <div>
+      <h1>Passer un quiz</h1>
+      <p class="subtitle">
+        Évaluez vos connaissances sur les quiz publiés ou générez-en un instantanément avec l'IA.
+      </p>
+    </div>
+    <button
+      *ngIf="quizActif"
+      type="button"
+      class="btn-secondary"
+      (click)="retourCatalogue()"
+    >
+      ← Retour aux quiz
+    </button>
+  </div>
+
+  <!-- Alerte erreur -->
+  <div *ngIf="erreur" class="alert-error">
+    {{ erreur }}
+  </div>
+
+  <!-- VUE 1 : Génération IA + Catalogue des quiz publiés -->
+  <ng-container *ngIf="!quizActif">
+    <div class="gen-card">
+      <h2>Générer un nouveau quiz avec l'IA</h2>
+      <p class="gen-subtitle">
+        Saisissez un thème pour créer instantanément un QCM basé sur vos ressources pédagogiques.
+      </p>
+
+      <div class="gen-grid">
+        <div class="form-group">
+          <label for="matiereId">ID Matière</label>
+          <input
+            id="matiereId"
+            type="number"
+            min="1"
+            [(ngModel)]="genForm.matiereId"
+          />
+        </div>
+
+        <div class="form-group theme-field">
+          <label for="theme">Thème</label>
+          <input
+            id="theme"
+            type="text"
+            placeholder="Ex. : Les systèmes distribués"
+            [(ngModel)]="genForm.theme"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="niveau">Niveau</label>
+          <input
+            id="niveau"
+            type="text"
+            placeholder="Licence 3"
+            [(ngModel)]="genForm.niveau"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="nbQuestions">Questions</label>
+          <input
+            id="nbQuestions"
+            type="number"
+            min="1"
+            max="20"
+            [(ngModel)]="genForm.nbQuestions"
+          />
+        </div>
+      </div>
+
+      <div class="gen-actions">
+        <button
+          type="button"
+          class="btn-primary"
+          [disabled]="generationEnCours || !genForm.theme.trim()"
+          (click)="genererEtDemarrerQuiz()"
+        >
+          {{ generationEnCours ? 'Génération IA en cours...' : 'Générer le quiz' }}
+        </button>
+      </div>
+    </div>
+
+    <h2 class="section-title">Quiz publiés</h2>
+
+    <div *ngIf="chargementListe" class="loading-box">
+      Chargement des quiz disponibles...
+    </div>
+
+    <div *ngIf="!chargementListe && quizPublies.length === 0" class="empty-box">
+      Aucun quiz publié n'est disponible pour le moment.
+    </div>
+
+    <div *ngIf="!chargementListe && quizPublies.length > 0" class="quiz-grid">
+      <div *ngFor="let item of quizPublies" class="quiz-card">
+        <span class="badge">
+          {{ item.matiereNom || ('Matière #' + (item.matiereId || '')) }}
+        </span>
+        <h3>{{ item.titre }}</h3>
+        <p *ngIf="item.consigne" class="consigne">« {{ item.consigne }} »</p>
+        <button
+          type="button"
+          class="btn-primary"
+          [disabled]="chargementQuiz"
+          (click)="demarrerQuiz(item)"
+        >
+          {{ chargementQuiz ? 'Chargement...' : 'Commencer le quiz' }}
+        </button>
+      </div>
+    </div>
+  </ng-container>
+
+  <!-- VUE 2 : Passage du quiz -->
+  <ng-container *ngIf="quizActif && !correction">
+    <div class="quiz-banner">
+      <span class="badge">
+        {{ quizActif.matiereNom || ('Matière #' + (quizActif.matiereId || '')) }}
+      </span>
+      <h2>{{ quizActif.titre }}</h2>
+      <p *ngIf="quizActif.niveau" class="meta">Niveau : {{ quizActif.niveau }}</p>
+      <p class="meta">{{ quizActif.questions.length }} question(s)</p>
+    </div>
+
+    <div class="questions-list">
+      <div *ngFor="let q of quizActif.questions; let i = index" class="question-card">
+        <div class="question-header">
+          <span class="q-num">Question {{ i + 1 }}</span>
+        </div>
+        <p class="q-enonce">{{ q.enonce }}</p>
+
+        <div class="options-list">
+          <label
+            *ngFor="let opt of q.reponses"
+            class="option-item"
+            [class.selected]="reponsesSelectionnees[q.ordre] === opt.texte"
+            (click)="selectionnerReponse(q.ordre, opt.texte)"
+          >
+            <input
+              type="radio"
+              [name]="'question-' + q.ordre"
+              [value]="opt.texte"
+              [checked]="reponsesSelectionnees[q.ordre] === opt.texte"
+            />
+            <span>{{ opt.texte }}</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions-bar">
+      <button
+        type="button"
+        class="btn-primary"
+        [disabled]="!toutesQuestionsRepondues() || soumissionEnCours"
+        (click)="soumettreQuiz()"
+      >
+        {{ soumissionEnCours ? 'Correction en cours...' : 'Soumettre et corriger' }}
+      </button>
+    </div>
+  </ng-container>
+
+  <!-- VUE 3 : Résultat et correction détaillée -->
+  <ng-container *ngIf="quizActif && correction">
+    <div class="result-summary">
+      <h2>Résultat : {{ correction.score }} / {{ correction.noteMax }}</h2>
+      <p class="score-pct">{{ pourcentageScore() }} % de réussite</p>
+      <p *ngIf="sauvegardeMessage" class="saved-msg">{{ sauvegardeMessage }}</p>
+      <div class="result-actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          (click)="demarrerQuiz({ id: quizActif.id, titre: quizActif.titre, statut: 'PUBLIE' })"
+        >
+          Refaire ce quiz
+        </button>
+        <button type="button" class="btn-primary" (click)="retourCatalogue()">
+          Autres quiz
+        </button>
+      </div>
+    </div>
+
+    <div class="questions-list">
+      <div
+        *ngFor="let d of correction.details"
+        class="question-card"
+        [class.correct]="d.estCorrecte"
+        [class.incorrect]="!d.estCorrecte"
+      >
+        <div class="question-header">
+          <span class="q-num">Question {{ d.ordre }}</span>
+          <span class="status-pill" [class.ok]="d.estCorrecte" [class.ko]="!d.estCorrecte">
+            {{ d.estCorrecte ? 'Correct' : 'Incorrect' }}
+          </span>
+        </div>
+        <p class="q-enonce">{{ d.enonce }}</p>
+        <p class="detail-line">
+          <strong>Votre réponse :</strong> {{ d.reponseApprenant }}
+        </p>
+        <p *ngIf="!d.estCorrecte" class="detail-line good-answer">
+          <strong>Bonne réponse :</strong> {{ d.bonneReponse }}
+        </p>
+      </div>
+    </div>
+  </ng-container>
+</div>

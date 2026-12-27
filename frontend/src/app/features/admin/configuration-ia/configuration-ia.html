@@ -1,0 +1,125 @@
+<div class="config-page">
+  <header class="config-header">
+    <div>
+      <h1>Configuration du moteur IA</h1>
+      <p class="subtitle">
+        Paramétrage du moteur de génération Ollama &amp; RAG (Activité BPMN P4).
+      </p>
+    </div>
+    <button
+      type="button"
+      class="btn btn-secondary"
+      (click)="loadConfiguration()"
+      [disabled]="loading"
+    >
+      {{ loading ? 'Actualisation...' : 'Actualiser' }}
+    </button>
+  </header>
+
+  @if (error) {
+    <div class="alert alert-error">{{ error }}</div>
+  }
+
+  @if (success) {
+    <div class="alert alert-success">{{ success }}</div>
+  }
+
+  @if (loading && !config) {
+    <div class="card">Chargement de la configuration en cours...</div>
+  } @else if (config) {
+    <section class="card">
+      <form (ngSubmit)="saveConfiguration()" class="form-grid">
+        <div class="form-group">
+          <label for="modeleLlm">Modèle LLM (Ollama)</label>
+          <input
+            id="modeleLlm"
+            name="modeleLlm"
+            type="text"
+            [(ngModel)]="configForm.modeleLlm"
+            placeholder="Ex : llama3.2"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="modeleEmbedding">Modèle d'embedding</label>
+          <input
+            id="modeleEmbedding"
+            name="modeleEmbedding"
+            type="text"
+            [(ngModel)]="configForm.modeleEmbedding"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="tailleFragment">Taille des fragments (caractères, min : 50)</label>
+          <input
+            id="tailleFragment"
+            name="tailleFragment"
+            type="number"
+            min="50"
+            [(ngModel)]="configForm.tailleFragment"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="chevauchement">Chevauchement (overlap, min : 0)</label>
+          <input
+            id="chevauchement"
+            name="chevauchement"
+            type="number"
+            min="0"
+            [(ngModel)]="configForm.chevauchement"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="nbResultats">Nombre de résultats (top_k, min : 1)</label>
+          <input
+            id="nbResultats"
+            name="nbResultats"
+            type="number"
+            min="1"
+            [(ngModel)]="configForm.nbResultats"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="seuilSimilarite">Seuil de similarité (0.0 à 1.0)</label>
+          <input
+            id="seuilSimilarite"
+            name="seuilSimilarite"
+            type="number"
+            step="0.05"
+            min="0"
+            max="1"
+            [(ngModel)]="configForm.seuilSimilarite"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="nbTentatives">Nombre max de tentatives (min : 1)</label>
+          <input
+            id="nbTentatives"
+            name="nbTentatives"
+            type="number"
+            min="1"
+            [(ngModel)]="configForm.nbTentatives"
+          />
+        </div>
+
+        @if (config.dateMiseAJour) {
+          <div class="form-group">
+            <label>Dernière mise à jour</label>
+            <input type="text" [value]="config.dateMiseAJour" disabled />
+          </div>
+        }
+
+        <div class="form-actions full-width">
+          <button type="submit" class="btn btn-primary" [disabled]="saving">
+            {{ saving ? 'Enregistrement...' : 'Enregistrer la configuration' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+</div>

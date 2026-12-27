@@ -22,7 +22,7 @@
        ÉTAT 2 : UTILISATEUR CONNECTÉ (Layout SaaS : Sidebar + Topbar + Contenu)
        ========================================================================= -->
   <div class="app-shell">
-    <!-- Barre latérale gauche contextualisée selon le rôle -->
+    <!-- Barre latérale gauche contextualisée strictement selon le rôle BPMN -->
     <aside class="sidebar">
       <div class="sidebar-header">
         <div class="brand-logo">
@@ -38,7 +38,7 @@
           <span>Accueil</span>
         </a>
 
-        <!-- Section ADMINISTRATEUR -->
+        <!-- Section ADMINISTRATEUR (P1, P2/P3, P4, P5, P13) -->
         @if (authService.hasRole('ADMINISTRATEUR')) {
           <div class="nav-section-title">Administration</div>
           <a routerLink="/admin/dashboard" routerLinkActive="active" class="nav-item">
@@ -53,14 +53,22 @@
             <span class="nav-icon">📚</span>
             <span>Matières</span>
           </a>
+          <a routerLink="/admin/rag" routerLinkActive="active" class="nav-item">
+            <span class="nav-icon">🤖</span>
+            <span>Ressources &amp; RAG</span>
+          </a>
+          <a routerLink="/admin/configuration-ia" routerLinkActive="active" class="nav-item">
+            <span class="nav-icon">⚙️</span>
+            <span>Configuration IA</span>
+          </a>
           <a routerLink="/admin/historique" routerLinkActive="active" class="nav-item">
             <span class="nav-icon">🕵️</span>
-            <span>Traçabilité & Audit</span>
+            <span>Traçabilité &amp; Audit</span>
           </a>
         }
 
-        <!-- Section ENSEIGNANT -->
-        @if (authService.hasRole('ENSEIGNANT') || authService.hasRole('ADMINISTRATEUR')) {
+        <!-- Section ENSEIGNANT (P12 : validation pédagogique) -->
+        @if (authService.hasRole('ENSEIGNANT')) {
           <div class="nav-section-title">Espace Enseignant</div>
           <a routerLink="/enseignant/dashboard" routerLinkActive="active" class="nav-item">
             <span class="nav-icon">📈</span>
@@ -70,22 +78,14 @@
             <span class="nav-icon">📖</span>
             <span>Mes cours</span>
           </a>
-          <a routerLink="/enseignant/generation" routerLinkActive="active" class="nav-item">
-            <span class="nav-icon">✨</span>
-            <span>Génération IA</span>
-          </a>
-          <a routerLink="/enseignant/rag" routerLinkActive="active" class="nav-item">
-            <span class="nav-icon">🤖</span>
-            <span>Assistant RAG</span>
-          </a>
           <a routerLink="/enseignant/quiz" routerLinkActive="active" class="nav-item">
             <span class="nav-icon">📝</span>
             <span>Gestion des Quiz</span>
           </a>
         }
 
-        <!-- Section APPRENANT -->
-        @if (authService.hasRole('APPRENANT') || authService.hasRole('ADMINISTRATEUR')) {
+        <!-- Section APPRENANT (P6, P9, P11) -->
+        @if (authService.hasRole('APPRENANT')) {
           <div class="nav-section-title">Espace Apprenant</div>
           <a routerLink="/apprenant/dashboard" routerLinkActive="active" class="nav-item">
             <span class="nav-icon">🎯</span>
@@ -94,6 +94,10 @@
           <a routerLink="/apprenant/cours" routerLinkActive="active" class="nav-item">
             <span class="nav-icon">📚</span>
             <span>Mes cours</span>
+          </a>
+          <a routerLink="/apprenant/generation" routerLinkActive="active" class="nav-item">
+            <span class="nav-icon">✨</span>
+            <span>Génération IA</span>
           </a>
           <a routerLink="/apprenant/quiz" routerLinkActive="active" class="nav-item">
             <span class="nav-icon">🧩</span>

@@ -4,7 +4,7 @@ import { authGuard, roleGuard } from './core/auth/auth.guard';
 /**
  * Configuration complète des routes de l'application EduGen.
  * - authGuard : vérifie que l'utilisateur est authentifié via Keycloak (sinon redirection login).
- * - roleGuard : vérifie que l'utilisateur possède l'un des rôles autorisés
+ * - roleGuard : cloisonnement strict par rôle selon le BPMN du mémoire
  *   (ADMINISTRATEUR, ENSEIGNANT, APPRENANT).
  */
 export const routes: Routes = [
@@ -19,8 +19,8 @@ export const routes: Routes = [
   },
 
   // ===========================================================================
-  // 2. ESPACE ADMINISTRATEUR (rôle : ADMINISTRATEUR)
-  // Microservices : service-utilisateurs, service-tracabilite
+  // 2. ESPACE ADMINISTRATEUR (rôle strict : ADMINISTRATEUR)
+  // Microservices : service-utilisateurs, service-tracabilite, service-rag, service-generation (config P4)
   // ===========================================================================
   {
     path: 'admin',
@@ -56,6 +56,22 @@ export const routes: Routes = [
         title: 'Administration — Gestion des matières',
       },
       {
+        path: 'rag',
+        loadComponent: () =>
+          import('./features/admin/rag/rag').then(
+            (m) => m.Rag
+          ),
+        title: 'Administration — Ressources & Indexation RAG',
+      },
+      {
+        path: 'configuration-ia',
+        loadComponent: () =>
+          import('./features/admin/configuration-ia/configuration-ia').then(
+            (m) => m.ConfigurationIa
+          ),
+        title: 'Administration — Configuration du moteur IA',
+      },
+      {
         path: 'historique',
         loadComponent: () =>
           import('./features/admin/historique/historique').then(
@@ -67,12 +83,12 @@ export const routes: Routes = [
   },
 
   // ===========================================================================
-  // 3. ESPACE ENSEIGNANT (rôles : ENSEIGNANT ou ADMINISTRATEUR)
-  // Microservices : service-pedagogique, service-generation, service-rag, service-quiz
+  // 3. ESPACE ENSEIGNANT (rôle strict : ENSEIGNANT)
+  // Microservices : service-pedagogique, service-quiz (validation pédagogique P12)
   // ===========================================================================
   {
     path: 'enseignant',
-    canActivate: [authGuard, roleGuard(['ENSEIGNANT', 'ADMINISTRATEUR'])],
+    canActivate: [authGuard, roleGuard(['ENSEIGNANT'])],
     children: [
       {
         path: '',
@@ -96,39 +112,23 @@ export const routes: Routes = [
         title: 'Espace Enseignant — Gestion des cours',
       },
       {
-        path: 'generation',
-        loadComponent: () =>
-          import('./features/enseignant/generation/generation').then(
-            (m) => m.Generation
-          ),
-        title: 'Espace Enseignant — Génération de contenus IA',
-      },
-      {
-        path: 'rag',
-        loadComponent: () =>
-          import('./features/enseignant/rag/rag').then(
-            (m) => m.Rag
-          ),
-        title: 'Espace Enseignant — Assistant RAG',
-      },
-      {
         path: 'quiz',
         loadComponent: () =>
           import(
             './features/enseignant/quiz/quiz-enseignant/quiz-enseignant'
             ).then((m) => m.QuizEnseignant),
-        title: 'Espace Enseignant — Gestion & Génération des Quiz',
+        title: 'Espace Enseignant — Gestion & Validation des Quiz',
       },
     ],
   },
 
   // ===========================================================================
-  // 4. ESPACE APPRENANT (rôle : APPRENANT ou ADMINISTRATEUR)
-  // Microservices : service-pedagogique, service-quiz, service-rag
+  // 4. ESPACE APPRENANT (rôle strict : APPRENANT)
+  // Microservices : service-pedagogique, service-generation (P6/P9), service-quiz
   // ===========================================================================
   {
     path: 'apprenant',
-    canActivate: [authGuard, roleGuard(['APPRENANT', 'ADMINISTRATEUR'])],
+    canActivate: [authGuard, roleGuard(['APPRENANT'])],
     children: [
       {
         path: '',
@@ -150,6 +150,14 @@ export const routes: Routes = [
             './features/apprenant/cours/cours-apprenant/cours-apprenant'
             ).then((m) => m.CoursApprenant),
         title: 'Espace Apprenant — Mes cours',
+      },
+      {
+        path: 'generation',
+        loadComponent: () =>
+          import('./features/apprenant/generation/generation').then(
+            (m) => m.Generation
+          ),
+        title: 'Espace Apprenant — Génération de contenus IA',
       },
       {
         path: 'quiz',

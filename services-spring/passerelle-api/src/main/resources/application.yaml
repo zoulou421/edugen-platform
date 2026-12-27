@@ -24,6 +24,9 @@ spring:
             locator:
               enabled: true
               lower-case-service-id: true
+          # Supprime les en-têtes CORS en double (passerelle + microservices)
+          default-filters:
+            - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
           globalcors:
             cors-configurations:
               '[/**]':
@@ -50,11 +53,11 @@ spring:
               predicates:
                 - Path=/api/v1/historique/**
 
-            # 3. Service Pédagogique (port 8083) : contenus, cours, questions, quiz, réponses
+            # 3. Service Pédagogique (port 8083) : tous les contrôleurs
             - id: service-pedagogique-route
               uri: lb://service-pedagogique
               predicates:
-                - Path=/api/contenus/**,/api/cours/**,/api/questions/**,/api/quiz/**,/api/reponses-apprenant/**
+                - Path=/api/contenus/**,/api/cours/**,/api/questions/**,/api/quiz/**,/api/reponses/**,/api/reponses-apprenant/**,/api/ressources/**,/api/resultats/**,/api/validations/**
 
             # 4. Service RAG (Python FastAPI - port 8084)
             - id: service-rag-route

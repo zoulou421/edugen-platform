@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import sn.isi.edugen.service_generation.clients.PedagogiqueClient;
 import sn.isi.edugen.service_generation.clients.RagClient;
 import sn.isi.edugen.service_generation.dtos.ConfigurationMoteurIaDto;
 import sn.isi.edugen.service_generation.dtos.GenerationRequestDto;
@@ -22,8 +23,9 @@ import sn.isi.edugen.service_generation.exceptions.RagServiceException;
 import java.util.List;
 
 /**
- * Implémentation de {@link GenerationService} orchestrant le pipeline complet RAG
- * et la journalisation Kafka (fonctionnalités <b>F7</b>, <b>F8</b>, <b>F13</b>, <b>F15</b>).
+ * Implémentation de {@link GenerationService} orchestrant le pipeline complet RAG,
+ * la persistance dans {@code service-pedagogique} et la journalisation Kafka
+ * (fonctionnalités <b>F7</b>, <b>F8</b>, <b>F10</b>, <b>F13</b>, <b>F15</b>).
  *
  * <p>Étapes suivies (Figure 10.1 &amp; section 3.2.2.5 du mémoire) :
  * <ol>
@@ -32,6 +34,7 @@ import java.util.List;
  *     <li>Vérification de suffisance documentaire (retour {@code "insuffisant"} si aucun fragment).</li>
  *     <li>Construction du prompt structuré en 4 blocs avec les extraits numérotés.</li>
  *     <li>Appel à Ollama ({@code /api/generate}) avec validation stricte du JSON (CQ3) et relances.</li>
+ *     <li>Persistance du cours généré dans {@code service-pedagogique} via {@link PedagogiqueClient} (F8 / P12).</li>
  *     <li>Publication d'un événement d'audit sur Kafka ({@code evenements.audit}) via {@link AuditEventProducer} (F13).</li>
  * </ol>
  * </p>
@@ -43,6 +46,7 @@ public class GenerationServiceImpl implements GenerationService {
 
     private final ConfigurationMoteurIaService configurationService;
     private final RagClient ragClient;
+    private final PedagogiqueClient pedagogiqueClient;
     private final AuditEventProducer auditEventProducer;
     private final ObjectMapper objectMapper;
     private final RestClient restClient;
@@ -53,6 +57,7 @@ public class GenerationServiceImpl implements GenerationService {
      *
      * @param configurationService service de lecture des paramètres actifs du moteur d'IA (F15)
      * @param ragClient            client HTTP vers {@code service-rag} (recherche vectorielle pgvector)
+     * @param pedagogiqueClient    client HTTP vers {@code service-pedagogique} (persistance des cours F8/P12)
      * @param auditEventProducer   producteur Kafka vers {@code evenements.audit} (F13)
      * @param objectMapper         parseur JSON Jackson utilisé pour valider la sortie du LLM (CQ3)
      * @param ollamaBaseUrl        URL de base du serveur Ollama (ex. {@code http://127.0.0.1:11434})
@@ -60,11 +65,13 @@ public class GenerationServiceImpl implements GenerationService {
     public GenerationServiceImpl(
             ConfigurationMoteurIaService configurationService,
             RagClient ragClient,
+            PedagogiqueClient pedagogiqueClient,
             AuditEventProducer auditEventProducer,
             ObjectMapper objectMapper,
             @Value("${edugen.ollama.base-url:http://127.0.0.1:11434}") String ollamaBaseUrl) {
         this.configurationService = configurationService;
         this.ragClient = ragClient;
+        this.pedagogiqueClient = pedagogiqueClient;
         this.auditEventProducer = auditEventProducer;
         this.objectMapper = objectMapper;
         this.ollamaBaseUrl = ollamaBaseUrl;
@@ -90,7 +97,7 @@ public class GenerationServiceImpl implements GenerationService {
     }
 
     /**
-     * Factorise le pipeline complet (RAG -> Ollama -> Audit Kafka) pour F7 et F8.
+     * Factorise le pipeline complet (RAG -> Ollama -> Persistance -> Audit Kafka) pour F7 et F8.
      *
      * @param request       la demande de l'apprenant
      * @param estCours      {@code true} pour F8 (cours), {@code false} pour F7 (réponse)
@@ -127,6 +134,18 @@ public class GenerationServiceImpl implements GenerationService {
             if ("insuffisant".equalsIgnoreCase(response.getStatut())) {
                 auditEventProducer.publierEvenement(typeEvenement, utilisateurId, "INSUFFISANT", response.getMessage());
             } else {
+                // Persistance dans service-pedagogique pour validation enseignant (P12)
+                if (estCours) {
+                    pedagogiqueClient.enregistrerCours(
+                            request.getUtilisateurId(),
+                            request.getMatiereId(),
+                            response.getTitre(),
+                            request.getConsigne(),
+                            response.getContenu(),
+                            response.getNiveau()
+                    );
+                }
+
                 auditEventProducer.publierEvenement(
                         typeEvenement,
                         utilisateurId,
